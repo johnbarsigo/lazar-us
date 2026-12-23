@@ -15,9 +15,6 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Building2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import error from "next/dist/api/error";
-import { profile } from "console";
-import { AuthError } from "@supabase/supabase-js";
 
 export default function LoginPage() {
 
@@ -38,24 +35,25 @@ export default function LoginPage() {
     e.preventDefault();
 
     setError("");
+
+    if (!supabase) {
+      setError("Sign-in is temporarily unavailable because authentication is not configured.");
+      return;
+    }
+
     setLoading(true);
 
     try {
-      
-      // Authenticate through Supabase
-      const { data, error } =
-      
-        await supabase.auth.signInWithPassword({
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-          email,
-          password
-
-        });
-
-      if (AuthError) {
-                
-        throw AuthError;
-            
+      if (authError) {
+        if (authError.message === "Invalid login credentials") {
+          throw new Error("Invalid email or password.");
+        }
+        throw authError;
       }
 
       if (!data.session) {
@@ -151,12 +149,16 @@ export default function LoginPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
 
-              {error && (
+              {!supabase && (
+                <div role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                  Sign-in is currently unavailable because authentication is not configured.
+                </div>
+              )}
 
-                <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+              {error && (
+                <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                   {error}
                 </div>
-
               )}
 
               <div className="space-y-2">
@@ -205,7 +207,7 @@ export default function LoginPage() {
 
               </div>
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="w-full" disabled={loading || !supabase}>
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
