@@ -1,77 +1,59 @@
 
-# from flask import request, g, jsonify
-# from functools import wraps
-# from models import User
 
-
-# current_user = "current_user" # Define a constant for the g attribute name to avoid typos and ensure consistency across decorators.
-# # Checks user.role == "admin". Requires @token_required (which has @jwt_required inside) to be applied first.
-# def admin_required ( f ) :
-
-#     @wraps ( f )
-#     def decorated ( *args, **kwargs ) :
-
-#         if not hasattr ( g, current_user ) :
-#             return { "error" : "Authentication required. Current user not recognized" }, 401
-        
-#         if g.current_user.role != "admin" :
-#             return { "error" : "Admin access required." }, 403
-        
-#         return f ( *args, **kwargs )
-
-#     return decorated
-
-
-# # Checks user.role == "manager". Requires @token_required (which has @jwt_required inside) to be applied first.
-
-# def manager_required ( f ) :
-
-#     @wraps ( f )
-#     def decorated ( *args, **kwargs ) :
-        
-#         if not hasattr ( g, current_user ) :
-#             return { "error" : "Authentication required. Current user not recognized" }, 401
-        
-#         if g.current_user.role not in [ "admin", "manager" ] :
-#             return { "error" : "Manager access required." }, 403
-        
-#         return f ( *args, **kwargs )
-
-#     return decorated
-
-
-
-
-from flask import request
+from flask import request, g
 from auth.jwt import decode_token
 from models import User
 
-def get_current_user () :
 
-    bearer = request.headers.get ( "Authorization" )
+def get_current_user():
 
-    if not bearer or not bearer.startswith ( "Bearer " ) :
-        return None
+    # Return current user if already authenticated
+    if hasattr ( g, "current_user" ) :
+        return g.current_user
     
-    token = bearer.split ( " " )[ 1 ]
+    # Initialize current user to None
+    g.current_user = None
 
-    return decode_token ( token )
+    bearer = request.headers.get("Authorization")
 
-
-def require_admin () :
-
-    user = get_current_user ()
-
-    if not isinstance ( user, User ) or user.role != "admin" :
+    if not bearer or not bearer.startswith("Bearer "):
         return None
-    
+
+    token = bearer.split(" ", 1)[1]
+
+    payload = decode_token(token)
+
+    if not payload:
+        return None
+
+    auth_user_id = payload.get("sub")
+
+    if not auth_user_id:
+        return None
+
+    user =  User.query.filter_by(
+        auth_user_id=auth_user_id
+    ).first()
+
+    g.current_user = user
+
     return user
 
-def require_manager() :
 
-    user = get_current_user ()
-
-    if not isinstance ( user, User ) or user.role not in [ "manager", "admin" ] :
-        return None
+def require_admin():
     
+    user = get_current_user()
+
+    if not user or user.role != "admin":
+        return None
+
+    return user
+
+
+def require_manager():
+    user = get_current_user()
+
+    if not user or user.role not in ["manager", "admin"]:
+        return None
+
     return user

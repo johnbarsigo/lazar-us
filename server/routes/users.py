@@ -1,14 +1,21 @@
-
-from flask import request, jsonify, g
+import os
+from flask import request, jsonify, g, current_app
 from models import db, User
 from flask_restful import Resource
-from werkzeug.security import generate_password_hash, check_password_hash # Remove password hashing from models.py and use werkzeug here for better integration with Flask
-# from auth.permissions import admin_required, manager_required
-from auth.permissions import require_admin, require_manager
-from auth.jwt import generate_token
-# from auth.jwt import token_required, generate_token, jwt_required
+from auth.permissions import require_admin, require_manager, get_current_user
 
-# NOTE : password_hash is the column name in the User model.
+from supabase import create_client, Client
+
+# Initialize Supabase client
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+
+supabase: Client = create_client (
+    SUPABASE_URL,
+    SUPABASE_SERVICE_KEY
+)
+
 
 
 # List all users in the system. Admin required.
@@ -45,12 +52,12 @@ class UsersList ( Resource ) :
 
 
 class CreateUser ( Resource ) :
-    # /api/users/create
+
+    # POST /api/users/create
 
     # Create new user
     # Admin required
-    # @token_required
-    # @admin_required
+
     def post ( self ) :
 
         admin = require_admin ()
@@ -62,9 +69,20 @@ class CreateUser ( Resource ) :
 
             data = request.get_json ()
 
+            if not data :
+                return { "error" : "Invalid request" }, 400
+
             # Validate input
-            if not data.get( "username" ) or not data.get ( "email" ) or not data.get ( "password" ) or not data.get ( "role" ):
-                return { "error" : "Username, email, password and role are required." }, 400
+
+            username = data.get ( "username" )
+            email = data.get ( "email" )
+            role = data.get ( "role" )
+
+            if not username or not email or not role :
+                return { "error" : "Username, email, and role are required." }, 400
+            
+            if role not in [ "admin", "manager" ] :
+                return { "error" : "Invalid role. Valid roles are: admin, manager." }, 400
 
             # Check if the username or email already exists
             if User.query.filter_by ( username = data [ "username" ] ).first () :
@@ -74,60 +92,74 @@ class CreateUser ( Resource ) :
             if User.query.filter_by ( email = data [ "email" ] ).first () :
                 return { "error" : "Email already exists." }, 400
             
-            # Collecting new user data.
-            user = User (
-                username = data [ "username" ],
-                email = data [ "email" ],
-                # Hashing the password before storing
-                password_hash = generate_password_hash ( data [ "password" ] ),
-                role = data.get ( "role", "manager" ) # Defaults to manager
-            )
+            # Initialize auth_user_id to None
+            auth_user_id = None
 
-            db.session.add ( user )
-            db.session.commit ()
+            # Create user in Supabase Auth
+
+            try:
+
+                auth_response = (
+                    supabase.auth.admin.invite_user_by_email(
+                        email
+                    )
+                )
+
+                auth_user = auth_response.user
+
+                if not auth_user :
+                    return { "error" : "Failed to create user in Supabase Auth." }, 500
+                
+                auth_user_id = str(auth_user.id)
+
+                # Create user in Boardwalk profile
+
+                user = User (
+
+                    username = data [ "username" ],
+                    email = data [ "email" ],
+                    role = data [ "role" ],
+                    auth_user_id = auth_user_id
+
+                )
+
+                db.session.add ( user )
+                db.session.commit ()
+
+                return {
+
+                    "message" : f"User ID: {user.id}, name {user.username} registered successfully.",
+                    "user" : {
+                        "id" : user.id,
+                        "auth_user_id" : user.auth_user_id,
+                        "username" : user.username,
+                        "email" : user.email,
+                        "role" : user.role,
+                        "created_at" : str( user.created_at.isoformat() ) if user.created_at else None,
+                        "updated_at" : str( user.updated_at.isoformat() ) if user.updated_at else None
+                    }
+                }, 201
+            
+            except Exception as e :
+
+                db.session.rollback ()
+
+                # If Supabase user creation fails, remove the Auth account
+
+                if auth_user_id :
+                    try:
+                        supabase.auth.admin.delete_user(auth_user_id)
+                    except Exception as delete_error:
+                        return { "error" : f"Failed to create user in Supabase Auth and failed to delete the auth user: {str(delete_error)}" }, 500
         
         except Exception as e :
-            db.session.rollback ()
-            return { "error" : str(e) }, 500
-
-        return { "message" : f"User ID: {user.id}, name {user.username} registered successfully." }
-
-
-
-class UserLogin ( Resource ) :
-    # /api/users/login
-
-    # Login user
-    def post ( self ) :
-
-        try :
-
-            data = request.get_json ()
-
-            if not data or not data.get ( "username" ) or not data.get ( "password" ) :
-                return { "error" : "Missing credentials."}, 400
-
-            user = User.query.filter_by ( username = data [ "username" ] ).first()
-
-            if not user or not check_password_hash ( user.password_hash, data [ "password" ] ) :
-                return { "error" : "Invalid username or password." }, 401
-            
-            # Generate JWT token
-            token = generate_token ( str( user.id ), "admin" if user.role == "admin" else "manager" )
 
             return {
-                "token" : token,
-                "user" : {
-                    "id" : user.id,
-                    "username" : user.username,
-                    "email" : user.email,
-                    "role" : user.role
-                },
-                "message" : f"Logged in successfully. Welcome { user.username }!"
-            }, 200
-        
-        except Exception as e :
-            return { "error" : str (e) }, 500
+                "error" : "Failed to register user",
+                "details" : str (e)
+            }, 500
+
+# UserLogin no longer needed since Supabase handles authentication and login.
 
 
 
@@ -135,15 +167,12 @@ class UserDetails ( Resource ) :
     # /api/users/<int:user_id>
 
     # Show logged in User details.
-    # @token_required
     def get ( self, user_id ) :
 
         try :
-            # # Authorization to allow user to view their own details or allow admin to view any user's details.
-            # if g.current_user_id != user_id and g.current_user.role != "admin" :
-            #     return { "error" : "Unauthorized access." }, 403
 
             # Authorization to allow admin or logged in user to view their own details.
+
             manager = require_manager ()
 
             if not manager :
@@ -180,43 +209,79 @@ class UserDetails ( Resource ) :
 
         if not admin :
             return { "error" : "Admin access required." }, 403
+        
+        user = db.session.get ( User, user_id )
+
+        if not user :
+            return { "error" : "User not found." }, 404
+
+        data = request.get_json () or {}
+
+        valid_roles = [ "admin", "manager" ]
+
 
         try :
 
-            user = User.query.get ( user_id )
-
-            if not user :
-                return { "error" : "User not found." }, 404
-            
-            data = request.get_json ()
+            # Update Username
 
             if data.get ( "username" ) :
                 # Check whether username is already taken
-                # if User.query.filter_by ( username = data [ "username" ]).filter ( User.id != user_id ).first ():
-                #     return { "error" : "Username already exists." }, 400
-                if user.username == data [ "username" ] and User.query.filter_by ( username = data [ "username" ]).first () :
+
+                existing = User.query.filter(
+                    User.username == data["username"],
+                    User.id != user_id
+                ).first()
+
+                if existing :
                     return { "error" : "Username already exists." }, 400
-                else :
-                    user.username = data [ "username" ]
+                
+                user.username = data [ "username" ]
             
-            if data.get ( "email" ) :
-                user.email = data [ "email" ]
-            
-            if data.get ( "password" ) :
-                user.password_hash = generate_password_hash ( data [ "password" ] )
-            
+            # Update role
             if data.get ( "role" ) :
-                valid_roles = [ "admin", "manager" ]
-                # Validate roles
+
                 if data [ "role" ] not in valid_roles :
-                    return { "error" : f"Invalid role. Valid roles are: {', '.join ( valid_roles ) }." }, 400
+                    return { "error" : "Invalid user role. Either admin or manager." }, 400
 
                 user.role = data [ "role" ]
             
-            # Update the timestamp for when the user details were last updated.
-            user.updated_at = db.func.now ()
+
+            # Update email through Supabase Auth
+
+            if data.get ( "email" ) :
+
+                existing = User.query.filter(
+                    User.email == data["email"],
+                    User.id != user_id
+                ).first()
+
+                if existing :
+                    return { "error" : "Email already exists." }, 400
+
+                supabase.auth.admin.update_user_by_id (
+                    user.auth_user_id,
+                    {
+                        "email" : data [ "email" ]
+                    }
+                )
+
+                user.email = data [ "email" ]
             
-            db.session.commit ()
+            # Update password through Supabase Auth
+
+            if data.get ( "password" ) :
+
+                supabase.auth.admin.update_user_by_id (
+                    user.auth_user_id,
+                    {
+                        "password" : data [ "password" ]
+                    }
+                )
+            
+            user.updated_at = db.func.now ()
+
+            db.session.commit()
+
 
             new_user = User.query.get ( user_id )
 
@@ -238,42 +303,54 @@ class UserDetails ( Resource ) :
         if not admin :
             return { "error" : "Admin access required." }, 403
 
+
+
+        user = User.query.get ( user_id )
+
+        if not user :
+            return { "error" : "User not found." }, 404
+            
+        if user.id == admin.id :
+            return { "error" : "Cannot delete your own account." }, 400
+            
         try :
 
-            user = User.query.get ( user_id )
+            # Delete user from Supabase Auth
+            supabase.auth.admin.delete_user ( user.auth_user_id )
 
-            if not user :
-                return { "error" : "User not found." }, 404
-            
-            # Prevent admin from deleting their own account to avoid accidental lockout.
-            # if user.id == g.current_user_id :
-            if user.id == admin.id :
-                return { "error" : "Cannot delete your own account." }, 400
-            
+            # Delete user from Boardwalk profile
             db.session.delete ( user )
             db.session.commit ()
 
-            return { "message" : "User account deleted successfully." }
+            return { "message" : f"User account deleted successfully." }, 200
         
         except Exception as e :
+
             db.session.rollback ()
-            return { "error" : f"Failed to delete user : { str (e) }" }, 500
+
+            return {
+                "error" : str (e)
+            }, 500
+        
 
 
-class UserLogout(Resource):
 
-    def post(self):
+class CurrentUser(Resource):
 
-        bearer = request.headers.get("Authorization")
+    # GET /api/auth/me
 
-        if not bearer or not bearer.startswith("Bearer "):
-            return {"error": "Token missing"}, 401
+    def get(self):
+        user = get_current_user()
 
-        token = bearer.split(" ")[1]
+        if not user:
+            return {
+                "error": "Unauthorized"
+            }, 401
 
-        blacklist = TokenBlacklist(token=token)
-
-        db.session.add(blacklist)
-        db.session.commit()
-
-        return {"message": "Logged out successfully"}, 200
+        return {
+            "id": user.id,
+            "auth_user_id": user.auth_user_id,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role
+        }, 200

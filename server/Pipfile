@@ -13,13 +13,14 @@ sqlalchemy-serializer = "*"
 flask-restful = "*"
 flask-cors = "*"
 werkzeug = "*"
-pyjwt = "*"
 psycopg2-binary = "*"
 flask-jwt-extended = "*"
 python-dotenv = "*"
 dotenv = "*"
 colorama = "*"
 gunicorn = "*"
+pyjwt = "*"
+cryptography = "*"
 
 [dev-packages]
 

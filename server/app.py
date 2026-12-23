@@ -54,8 +54,8 @@ def create_app ( ) :
     # USERS
     api.add_resource ( UsersList, "/api/users" )
     api.add_resource ( CreateUser, "/api/users/create" )
-    api.add_resource ( UserLogin, "/api/users/login" )
     api.add_resource ( UserDetails, "/api/users/<int:user_id>" )
+    api.add_resource ( CurrentUser, "/api/auth/me" )
 
     # ROOMS
     api.add_resource ( RoomsList, "/api/rooms" )

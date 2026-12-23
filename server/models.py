@@ -11,17 +11,21 @@ class User ( db.Model ) :
     __tablename__ = "users"
 
     id = db.Column ( db.Integer, primary_key = True )
+
+    # Supabase auth user ID to link with Supabase authentication system
+    auth_user_id = db.Column( db.String(36), unique=True, nullable=True )
+
     username = db.Column ( db.String ( 255 ), unique = True, nullable = False )
+
     email = db.Column ( db.String ( 255 ), unique = True, nullable = False )
-    password_hash = db.Column ( db.String ( 255 ), nullable = False )
+
 
     # Roles created so far : Admin, Manager
     role = db.Column (
-        db.Enum ( "admin", "manager", name = "user_roles" ),
-        nullable = False,
-        default = "manager" )
+        db.Enum ( "admin", "manager", name = "user_roles" ), nullable = False, default = "manager" )
         
     created_at = db.Column ( db.DateTime, default = datetime.utcnow )
+    
     updated_at = db.Column ( db.DateTime, default = datetime.utcnow, onupdate = datetime.utcnow )
 
 

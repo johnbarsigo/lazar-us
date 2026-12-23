@@ -48,4 +48,5 @@ COPY . .
 EXPOSE 5555
 
 # Run the application.
-CMD gunicorn "app:create_app()" --bind=0.0.0.0:5555
+CMD ["gunicorn", "--bind", "0.0.0.0:5555", "--worker-tmp-dir", "/tmp", "app:app"]
+
