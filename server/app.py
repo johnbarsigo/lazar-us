@@ -1,16 +1,24 @@
 
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Route modules initialize Supabase clients at import time, so load project env first.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(PROJECT_ROOT / ".env.development.local", override=False)
+load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
+load_dotenv(PROJECT_ROOT / ".env", override=False)
+
 from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 from flask_restful import Api
 from flask_cors import CORS
 from flask_migrate import Migrate
-from dotenv import load_dotenv
 from flask_jwt_extended import JWTManager
-from auth.jwt import generate_token
 from models import db, timedelta
 
-from routes.users import UsersList, CreateUser, UserLogin, UserDetails
+from routes.users import UsersList, CreateUser, UserDetails, CurrentUser
 from routes.rooms import RoomsList, RoomDetails
 from routes.tenants import CreateTenantOccupancy, TenantsList, TenantDetails, TenantLedger, TenantOccupancies
 from routes.billings import GenerateMonthlyBillings, BillingsList, BillingDetails
@@ -21,13 +29,19 @@ from routes.occupancies import Occupancies, OccupancyDetails, EndOccupancy
 
 def create_app ( ) :
 
-    load_dotenv () # Load environment variables from .env file if it exists
-
     app = Flask ( __name__ )
 
-    # Load configuration from environment variables
-
-    app.config [ "SQLALCHEMY_DATABASE_URI" ] = os.getenv ( "DATABASE_URL" )
+    # Use the standard non-pooling URL for SQLAlchemy rather than Prisma's pgbouncer URL.
+    database_url = (
+        os.getenv ( "POSTGRES_URL_NON_POOLING" )
+        or os.getenv ( "POSTGRES_URL" )
+        or os.getenv ( "POSTGRES_PRISMA_URL" )
+        or os.getenv ( "DATABASE_URL" )
+    )
+    if database_url and database_url.startswith ( "postgres://" ):
+        database_url = "postgresql://" + database_url.removeprefix ( "postgres://" )
+    app.config [ "SQLALCHEMY_DATABASE_URI" ] = database_url
+    app.config [ "SUPABASE_URL" ] = os.getenv ( "SUPABASE_URL" )
     app.config [ "SQLALCHEMY_TRACK_MODIFICATIONS" ] = False
     
     app.config [ "JWT_SECRET_KEY" ] = os.getenv ( "JWT_SECRET_KEY", "e7ba32d2feaa467398beb846112494c6" )

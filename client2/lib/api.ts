@@ -269,7 +269,8 @@ export interface CheckInData {
 export interface Occupancy {
   id: number;
   tenant_id: number;
-  tenant_name: string;
+  name: string;
+  tenant_name?: string;
   room_id: number;
   room_number: string;
   agreed_rent: number;
@@ -309,7 +310,8 @@ export interface Billing {
 export interface GenerateBillingData {
   month: number;
   year: number;
-  water_bill: number;
+  water_bills_by_room?: Record<string, number>;
+  water_bill?: number;
 }
 
 export interface Payment {

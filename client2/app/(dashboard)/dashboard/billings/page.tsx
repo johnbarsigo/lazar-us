@@ -24,8 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
-import { useBillings, usePayments } from "@/hooks/use-data";
-import { billingsApi, Billing } from "@/lib/api";
+import { useBillings, useOccupancies, usePayments } from "@/hooks/use-data";
+import { billingsApi, Billing, Occupancy } from "@/lib/api";
 import { formatCurrency, getMonthName } from "@/lib/utils";
 import { Plus, Search, Receipt, TrendingUp, Loader2, Edit, Trash2 } from "lucide-react";
 
@@ -33,6 +33,7 @@ export default function BillingsPage() {
   const { token, isAdmin } = useAuth();
   const { data: billings, isLoading: isLoadingBillings, mutate } = useBillings(token);
   const { data: payments } = usePayments(token);
+  const { data: occupancies, isLoading: isLoadingOccupancies } = useOccupancies(token);
   
   const [searchQuery, setSearchQuery] = useState("");
   const [monthFilter, setMonthFilter] = useState<string>("all");
@@ -46,10 +47,14 @@ export default function BillingsPage() {
   const currentMonth = new Date().getMonth() + 1;
   const currentYear = new Date().getFullYear();
 
-  const [generateData, setGenerateData] = useState({
+  const [generateData, setGenerateData] = useState<{
+    month: string;
+    year: string;
+    water_bills_by_room: Record<string, string>;
+  }>({
     month: currentMonth.toString(),
     year: currentYear.toString(),
-    water_bill: "",
+    water_bills_by_room: {},
   });
 
   const [editData, setEditData] = useState({
@@ -59,6 +64,24 @@ export default function BillingsPage() {
 
   const billingsList = billings || [];
   const paymentsList = payments || [];
+  const activeRoomGroups = Array.from(
+    (occupancies || [])
+      .filter((occupancy) => occupancy.end_date === null)
+      .reduce((groups, occupancy) => {
+        const group = groups.get(occupancy.room_id);
+        if (group) {
+          group.occupancies.push(occupancy);
+        } else {
+          groups.set(occupancy.room_id, {
+            room_id: occupancy.room_id,
+            room_number: occupancy.room_number,
+            occupancies: [occupancy],
+          });
+        }
+        return groups;
+      }, new Map<number, { room_id: number; room_number: string; occupancies: Occupancy[] }>())
+      .values()
+  ).sort((a, b) => a.room_number.localeCompare(b.room_number, undefined, { numeric: true }));
 
   // Calculate payment status for each billing
   const billingsWithStatus = billingsList.map((billing) => {
@@ -87,7 +110,24 @@ export default function BillingsPage() {
   });
 
   const handleGenerate = async () => {
-    if (!token) return;
+    if (!token || isLoadingOccupancies) return;
+
+    const waterBillsByRoom: Record<string, number> = {};
+    for (const group of activeRoomGroups) {
+      const rawAmount = generateData.water_bills_by_room[group.room_id] ?? "";
+      const amount = rawAmount.trim() === "" ? 0 : Number(rawAmount);
+      if (
+        !Number.isFinite(amount) ||
+        amount < 0 ||
+        amount > 99999999.99 ||
+        Number(rawAmount || "0") !== Number(amount.toFixed(2))
+      ) {
+        setError(`Enter a valid non-negative water bill for Room ${group.room_number}.`);
+        return;
+      }
+      waterBillsByRoom[String(group.room_id)] = amount;
+    }
+
     setIsLoading(true);
     setError(null);
 
@@ -96,14 +136,18 @@ export default function BillingsPage() {
         {
           month: parseInt(generateData.month),
           year: parseInt(generateData.year),
-          water_bill: parseFloat(generateData.water_bill) || 0,
+          water_bills_by_room: waterBillsByRoom,
         },
         token
       );
 
       await mutate();
       setIsGenerateOpen(false);
-      setGenerateData({ month: currentMonth.toString(), year: currentYear.toString(), water_bill: "" });
+      setGenerateData({
+        month: currentMonth.toString(),
+        year: currentYear.toString(),
+        water_bills_by_room: {},
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to generate bills");
     } finally {
@@ -362,29 +406,81 @@ export default function BillingsPage() {
                   value={generateData.year}
                   onChange={(e) => setGenerateData({ ...generateData, year: e.target.value })}
                 >
-                  <option value="2024">2024</option>
-                  <option value="2025">2025</option>
-                  <option value="2026">2026</option>
+                  {Array.from({ length: 3 }, (_, index) => currentYear - 1 + index).map((year) => (
+                    <option key={year} value={year}>
+                      {year}
+                    </option>
+                  ))}
                 </Select>
               </div>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="water_bill">Water Bill per Tenant (KES)</Label>
-              <Input
-                id="water_bill"
-                type="number"
-                placeholder="e.g., 500"
-                value={generateData.water_bill}
-                onChange={(e) => setGenerateData({ ...generateData, water_bill: e.target.value })}
-              />
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">Water Bill by Room (KES)</p>
+                <p className="text-sm text-muted-foreground">
+                  Enter each room&apos;s total water bill. Shared-room amounts are split evenly across active tenants.
+                </p>
+              </div>
+              {isLoadingOccupancies ? (
+                <div className="flex items-center gap-2 rounded-md border p-4 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading occupied rooms...
+                </div>
+              ) : activeRoomGroups.length === 0 ? (
+                <div className="rounded-md border p-4 text-sm text-muted-foreground">
+                  There are no active occupied rooms to bill.
+                </div>
+              ) : (
+                <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {activeRoomGroups.map((group) => (
+                    <div
+                      key={group.room_id}
+                      className="flex flex-col gap-3 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <Label htmlFor={`water-bill-room-${group.room_id}`} className="font-medium">
+                          Room {group.room_number}
+                        </Label>
+                        <p className="mt-1 truncate text-sm text-muted-foreground">
+                          {group.occupancies.map((occupancy) => occupancy.name).join(", ")}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {group.occupancies.length} active {group.occupancies.length === 1 ? "tenant" : "tenants"}
+                        </p>
+                      </div>
+                      <div className="w-full sm:max-w-48">
+                        <Input
+                          id={`water-bill-room-${group.room_id}`}
+                          type="number"
+                          min="0"
+                          max="99999999.99"
+                          step="0.01"
+                          inputMode="decimal"
+                          aria-label={`Water bill for Room ${group.room_number} in KES`}
+                          placeholder="0.00"
+                          value={generateData.water_bills_by_room[group.room_id] ?? ""}
+                          onChange={(e) =>
+                            setGenerateData({
+                              ...generateData,
+                              water_bills_by_room: {
+                                ...generateData.water_bills_by_room,
+                                [group.room_id]: e.target.value,
+                              },
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="rounded-lg bg-muted/50 p-4 text-sm">
-              <p className="font-medium">This will:</p>
-              <ul className="mt-2 list-disc list-inside text-muted-foreground space-y-1">
-                <li>Generate bills for all active tenants</li>
-                <li>Use each tenant&apos;s agreed rent amount</li>
-                <li>Apply the specified water bill to all</li>
-                <li>Skip tenants who already have bills for this period</li>
+              <p className="font-medium">Rent remains automatic</p>
+              <ul className="mt-2 list-disc list-inside space-y-1 text-muted-foreground">
+                <li>Each active tenant is billed their agreed rent amount.</li>
+                <li>Room water charges are split evenly among that room&apos;s active tenants.</li>
+                <li>Tenants who already have a bill for this period are skipped.</li>
               </ul>
             </div>
           </div>
@@ -392,7 +488,10 @@ export default function BillingsPage() {
             <Button variant="outline" onClick={() => setIsGenerateOpen(false)}>
               Cancel
             </Button>
-            <Button onClick={handleGenerate} disabled={isLoading}>
+            <Button
+              onClick={handleGenerate}
+              disabled={isLoading || isLoadingOccupancies || activeRoomGroups.length === 0}
+            >
               {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Generate Bills"}
             </Button>
           </DialogFooter>
