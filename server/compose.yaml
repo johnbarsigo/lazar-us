@@ -5,4 +5,7 @@ services:
     ports:
       - 5555:5555
     env_file:
-      - .env
+      - ../.env
+      - ../.env.development.local
+    environment:
+      VERCEL_OIDC_TOKEN: ""

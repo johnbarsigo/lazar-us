@@ -7,6 +7,9 @@ services:
       - "5555:5555"
     env_file:
       - .env
+      - .env.development.local
+    environment:
+      VERCEL_OIDC_TOKEN: ""
 
   client2:
     build:
@@ -16,5 +19,8 @@ services:
       - "3000:3000"
     env_file:
       - .env
+      - .env.development.local
+    environment:
+      VERCEL_OIDC_TOKEN: ""
     depends_on:
       - server
