@@ -31,8 +31,13 @@ def create_app ( ) :
 
     app = Flask ( __name__ )
 
-    # Prefer the connected Supabase integration's pooled PostgreSQL URL.
-    database_url = os.getenv ( "POSTGRES_PRISMA_URL" ) or os.getenv ( "DATABASE_URL" )
+    # Use the standard non-pooling URL for SQLAlchemy rather than Prisma's pgbouncer URL.
+    database_url = (
+        os.getenv ( "POSTGRES_URL_NON_POOLING" )
+        or os.getenv ( "POSTGRES_URL" )
+        or os.getenv ( "POSTGRES_PRISMA_URL" )
+        or os.getenv ( "DATABASE_URL" )
+    )
     if database_url and database_url.startswith ( "postgres://" ):
         database_url = "postgresql://" + database_url.removeprefix ( "postgres://" )
     app.config [ "SQLALCHEMY_DATABASE_URI" ] = database_url
