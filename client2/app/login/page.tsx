@@ -64,11 +64,12 @@ export default function LoginPage() {
       // Obtain the authenticated user's access token
       const response = await fetch(
 
-        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`,
+        "/api/backend/api/auth/me",
 
         {
 
           method: "GET",
+          cache: "no-store",
           headers: {
 
             Authorization: `Bearer ${accessToken}`,
