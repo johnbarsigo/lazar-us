@@ -33,6 +33,11 @@ export function UpdatePasswordForm() {
 
     try {
       const supabase = createClient();
+      if (!supabase) {
+        setErrorMessage("Password updates are unavailable because authentication is not configured.");
+        return;
+      }
+
       const { error } = await supabase.auth.updateUser({ password });
 
       if (error) {
