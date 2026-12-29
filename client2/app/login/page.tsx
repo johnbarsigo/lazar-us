@@ -8,7 +8,6 @@ import { createClient } from "@/lib/supabase/client";
 
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
-import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -35,24 +34,21 @@ export default function LoginPage() {
     e.preventDefault();
 
     setError("");
-
-    if (!supabase) {
-      setError("Sign-in is temporarily unavailable because authentication is not configured.");
-      return;
-    }
-
     setLoading(true);
 
     try {
+      
+      // Authenticate through Supabase
       const { data, error: authError } = await supabase.auth.signInWithPassword({
         email,
         password,
       });
 
       if (authError) {
-        if (authError.message === "Invalid login credentials") {
+        if (authError.code === "invalid_credentials") {
           throw new Error("Invalid email or password.");
         }
+
         throw authError;
       }
 
@@ -100,6 +96,7 @@ export default function LoginPage() {
 
       }
 
+      login(profile, accessToken);
       router.push("/dashboard");
     
     } catch (err) {
@@ -207,7 +204,13 @@ export default function LoginPage() {
 
               </div>
 
-              <Button type="submit" className="w-full" disabled={loading || !supabase}>
+              <div className="flex justify-end">
+                <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
+
+              <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
