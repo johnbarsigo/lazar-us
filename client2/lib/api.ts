@@ -1,4 +1,4 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5555";
+const API_BASE = "/api/backend";
 
 interface FetchOptions extends RequestInit {
   token?: string;
