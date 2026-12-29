@@ -147,12 +147,16 @@ export default function LoginPage() {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
 
-              {error && (
+              {!supabase && (
+                <div role="status" className="rounded-lg bg-muted p-3 text-sm text-muted-foreground">
+                  Sign-in is currently unavailable because authentication is not configured.
+                </div>
+              )}
 
-                <div className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+              {error && (
+                <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                   {error}
                 </div>
-
               )}
 
               <div className="space-y-2">
