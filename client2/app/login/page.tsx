@@ -34,6 +34,12 @@ export default function LoginPage() {
     e.preventDefault();
 
     setError("");
+
+    if (!supabase) {
+      setError("Sign-in is currently unavailable because authentication is not configured.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -103,7 +109,9 @@ export default function LoginPage() {
     } catch (err) {
 
       // Remove the session if the Boardwalk profile is invalid.
-      await supabase.auth.signOut();
+      if (supabase) {
+        await supabase.auth.signOut();
+      }
 
       setError (
 
@@ -211,7 +219,7 @@ export default function LoginPage() {
                 </Link>
               </div>
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button type="submit" className="w-full" disabled={loading || !supabase}>
                 {loading ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />

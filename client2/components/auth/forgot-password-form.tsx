@@ -21,6 +21,11 @@ export function ForgotPasswordForm() {
 
     try {
       const supabase = createClient();
+      if (!supabase) {
+        setErrorMessage("Password reset is unavailable because authentication is not configured.");
+        return;
+      }
+
       const redirectTo =
         process.env.NEXT_PUBLIC_DEV_SUPABASE_REDIRECT_URL ??
         `${window.location.origin}/auth/callback`;
