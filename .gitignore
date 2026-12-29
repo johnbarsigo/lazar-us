@@ -1,3 +1,7 @@
+# Python bytecode and cache artifacts
+__pycache__/
+*.py[cod]
+
 server/migrations/env.py
 server/migrations/alembic.ini
 server/migrations/script.py.mako
