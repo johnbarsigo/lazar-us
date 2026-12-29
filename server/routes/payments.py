@@ -84,6 +84,11 @@ class PaymentDetails ( Resource ) :
     # @manager_required
     def get ( self, payment_id ) :
 
+        manager = require_manager ()
+
+        if not manager:
+            return { "error" : "Unauthorized. Manager access required." }, 403
+
         payment = Payment.query.get ( payment_id )
 
         if not payment :

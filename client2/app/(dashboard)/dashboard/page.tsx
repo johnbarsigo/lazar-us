@@ -2,7 +2,7 @@
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useAuth } from "@/hooks/use-auth";
-import { useDashboardStats, usePayments } from "@/hooks/use-data";
+import { useDashboardStats } from "@/hooks/use-data";
 import {
   DoorOpen,
   Users,
@@ -18,7 +18,7 @@ import { Badge } from "@/components/ui/badge";
 
 export default function DashboardPage() {
   const { user, token, isAdmin } = useAuth();
-  const { isLoading, stats, rooms, arrears, payments } = useDashboardStats(token);
+  const { isLoading, stats, arrears, payments } = useDashboardStats(token);
   
   const currentMonth = getMonthName(new Date().getMonth() + 1);
   const currentYear = new Date().getFullYear();

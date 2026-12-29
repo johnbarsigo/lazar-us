@@ -107,7 +107,7 @@ class CreateTenantOccupancy ( Resource ) :
         
         except Exception as e :
             db.session.rollback ()
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500
 
 
     def create_tenant_and_occupancy ( self, data ) :
@@ -188,7 +188,7 @@ class CreateTenantOccupancy ( Resource ) :
             }, 201
         
         except Exception as e :
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500
     
     def create_new_occupancy_for_existing_tenant ( self, data ) :
 
@@ -329,7 +329,7 @@ class CreateTenantOccupancy ( Resource ) :
         
         except Exception as e :
             db.session.rollback()
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500
 
             
             
@@ -429,7 +429,7 @@ class TenantDetails ( Resource ) :
         
         except Exception as e :
             db.session.rollback()
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500
     
     # Delete tenant. Work on how to handle occupancy and billing details when a tenant is deleted. Maybe set occupancy end date to current date and mark all future billings as cancelled or delete them.
     # Theory : Delete tenant, set occupancy end date to current date, delete all future billings. This way we maintain historical data for past occupancies and billings while ensuring that no future charges are generated for the deleted tenant.

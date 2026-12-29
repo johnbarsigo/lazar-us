@@ -39,7 +39,7 @@ class Room ( db.Model ) :
     __tablename__ = "rooms"
 
     id = db.Column ( db.Integer, primary_key = True )
-    room_number = db.Column ( db.String ( 3 ), unique = True, nullable = False )
+    room_number = db.Column ( db.String ( 4 ), unique = True, nullable = False )
     capacity = db.Column ( db.Integer, nullable = False, default = 1 )
     default_rent = db.Column ( db.Numeric (10, 2), nullable = False )
     created_at = db.Column ( db.DateTime, default = datetime.utcnow )

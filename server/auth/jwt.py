@@ -57,7 +57,6 @@
     
 #     return None
 
-import os
 import jwt
 
 from functools import lru_cache
@@ -66,54 +65,37 @@ from flask import current_app
 
 
 @lru_cache(maxsize=5)
-def get_jwks_client( supabase_url ):
-    supabase_url = current_app.config["SUPABASE_URL"].rstrip("/")
-
-    jwks_url = (
-        f"{supabase_url}/auth/v1/.well-known/jwks.json"
-    )
-
-    return PyJWKClient(jwks_url)
+def get_jwks_client(supabase_url):
+    jwks_url = f"{supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+    return PyJWKClient(jwks_url, timeout=5)
 
 
 def decode_token(token):
-
     try:
-
-        supabase_url = current_app.config[
-            "SUPABASE_URL"
-        ].rstrip("/")
-
+        supabase_url = current_app.config["SUPABASE_URL"].rstrip("/")
         issuer = f"{supabase_url}/auth/v1"
+        signing_key = get_jwks_client(supabase_url).get_signing_key_from_jwt(token)
+        algorithm = signing_key.algorithm_name
+        if algorithm not in {"ES256", "RS256", "EdDSA"}:
+            return None
 
-        # Retrieve appropriate JWKS client for the Supabase URL
-        jwks_client = get_jwks_client( supabase_url )
-
-        # Identify the signing key used by JWT
-        signing_key = (
-            jwks_client.get_signing_key_from_jwt( token )
-        )
-
-        # Verify token signature and claims
         payload = jwt.decode(
             token,
             signing_key.key,
-            algorithms=[signing_key.algorithm_name],
+            algorithms=[algorithm],
             audience="authenticated",
-            issuer=issuer
+            issuer=issuer,
+            options={"require": ["sub", "exp", "aud", "iss", "role"]},
         )
 
-        # Ensure the token identifies as a Supabase Auth User
-        if not payload.get ( "sub" ) :
+        if not payload.get("sub") or payload.get("role") != "authenticated":
             return None
 
         return payload
-
     except jwt.InvalidTokenError:
         return None
-
-    except Exception:
-        current_app.logger.exception(
-            "Supabase token verification failed"
+    except Exception as error:
+        current_app.logger.warning(
+            "Supabase token verification failed (%s)", type(error).__name__
         )
         return None

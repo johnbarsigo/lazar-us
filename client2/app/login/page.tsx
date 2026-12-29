@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
+import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -61,33 +62,7 @@ export default function LoginPage() {
       // Obtain the access token from the Supabase session
       const accessToken = data.session.access_token;
 
-      // Obtain the authenticated user's access token
-      const response = await fetch(
-
-        `${process.env.NEXT_PUBLIC_API_URL}/api/auth/me`,
-
-        {
-
-          method: "GET",
-          headers: {
-
-            Authorization: `Bearer ${accessToken}`,
-            "Content-Type": "application/json"
-
-          },
-
-        }
-      );
-
-      const profile = await response.json();
-
-      if (!response.ok) {
-
-        throw new Error(
-          profile.error || "Unable to retrieve user profile"
-        );
-
-      }
+      const profile = await authApi.currentUser(accessToken);
 
       // Redirect according to the Boardwalk role
       if (!["admin", "manager"].includes(profile.role)) {

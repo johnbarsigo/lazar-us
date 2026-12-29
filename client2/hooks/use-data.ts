@@ -18,14 +18,6 @@ import {
   Occupancy,
 } from "@/lib/api";
 
-// Generic fetcher that uses the token from the hook
-const createFetcher = <T>(apiFn: (token: string) => Promise<T>) => {
-  return async (key: string, token: string): Promise<T> => {
-    if (!token) throw new Error("No authentication token");
-    return apiFn(token);
-  };
-};
-
 // Rooms
 export function useRooms(token: string | null) {
   return useSWR<Room[]>(

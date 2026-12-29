@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { User } from "@/lib/api";
+import { authApi, User } from "@/lib/api";
+import { createClient } from "@/lib/supabase/client";
 
 interface AuthContextType {
   user: User | null;
@@ -20,28 +21,63 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const storedToken = localStorage.getItem("token");
-    const storedUser = localStorage.getItem("user");
-    
-    if (storedToken && storedUser) {
-      setToken(storedToken);
-      setUser(JSON.parse(storedUser));
-    }
-    setIsLoading(false);
+    let active = true;
+    let latestRequest = 0;
+    const supabase = createClient();
+
+    const syncSession = async (accessToken: string | null) => {
+      const requestId = ++latestRequest;
+      setToken(accessToken);
+
+      if (!accessToken) {
+        setUser(null);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        const profile = await authApi.currentUser(accessToken);
+        if (active && requestId === latestRequest) {
+          setUser(["admin", "manager"].includes(profile.role) ? profile : null);
+          if (!["admin", "manager"].includes(profile.role)) setToken(null);
+        }
+      } catch {
+        if (active && requestId === latestRequest) {
+          setUser(null);
+          setToken(null);
+        }
+      } finally {
+        if (active && requestId === latestRequest) setIsLoading(false);
+      }
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event !== "INITIAL_SESSION") {
+        void Promise.resolve().then(() => syncSession(session?.access_token ?? null));
+      }
+    });
+
+    void supabase.auth.getSession().then(({ data, error }) => {
+      void syncSession(error ? null : data.session?.access_token ?? null);
+    }).catch(() => {
+      void syncSession(null);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const login = (user: User, token: string) => {
     setUser(user);
     setToken(token);
-    localStorage.setItem("token", token);
-    localStorage.setItem("user", JSON.stringify(user));
   };
 
   const logout = () => {
     setUser(null);
     setToken(null);
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+    void createClient().auth.signOut();
   };
 
   const isAdmin = user?.role === "admin";

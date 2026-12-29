@@ -45,6 +45,11 @@ class OccupancyDetails ( Resource ) :
     # @manager_required
     def get ( self, occupancy_id ) :
 
+        manager = require_manager ()
+
+        if not manager:
+            return { "error" : "Unauthorized. Manager access required." }, 403
+
         occupancy = Occupancy.query.get ( occupancy_id )
         monthly_charge = MonthlyCharge.query.filter_by ( occupancy_id = occupancy_id ).first()
 
@@ -159,4 +164,4 @@ class EndOccupancy ( Resource ) :
             return { "message" : f"Occupancy id: {occupancy.id} , tenant: {occupancy.tenant.name}, ended successfully,  on {occupancy.end_date}." }, 200
         
         except Exception as e :
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500

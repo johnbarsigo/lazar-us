@@ -27,10 +27,10 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTenants, useRooms, useOccupancies } from "@/hooks/use-data";
 import { tenantsApi, occupanciesApi, Tenant } from "@/lib/api";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { Plus, Search, Edit, Eye, UserPlus, LogOut as LogOutIcon, Users, Loader2 } from "lucide-react";
+import { Search, Edit, Eye, UserPlus, LogOut as LogOutIcon, Users, Loader2 } from "lucide-react";
 
 export default function TenantsPage() {
-  const { token, isAdmin } = useAuth();
+  const { token } = useAuth();
   const { data: tenantsRaw, isLoading: isLoadingTenants, mutate: mutateTenants } = useTenants(token);
   const { data: rooms, mutate: mutateRooms } = useRooms(token);
   const { data: occupancies, mutate: mutateOccupancies } = useOccupancies(token);

@@ -1,10 +1,12 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5555";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
 
 interface FetchOptions extends RequestInit {
   token?: string;
 }
 
 async function fetchApi<T>(endpoint: string, options: FetchOptions = {}): Promise<T> {
+  if (!API_BASE) throw new Error("The API service URL is not configured.");
+
   const { token, ...fetchOptions } = options;
   
   const headers: HeadersInit = {
@@ -31,6 +33,9 @@ async function fetchApi<T>(endpoint: string, options: FetchOptions = {}): Promis
 
 // Auth
 export const authApi = {
+  currentUser: (token: string) =>
+    fetchApi<User>("/api/auth/me", { token }),
+
   login: (username: string, password: string) =>
     fetchApi<{ token: string; user: User; message: string }>("/api/users/login", {
       method: "POST",

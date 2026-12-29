@@ -1,37 +1,31 @@
-"use client";
-
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/hooks/use-auth";
+import { redirect } from "next/navigation";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Header } from "@/components/dashboard/header";
-import { PageLoader } from "@/components/ui/spinner";
+import { createClient } from "@/lib/supabase/server";
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const router = useRouter();
-  const { user, isLoading } = useAuth();
+  const supabase = await createClient();
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  const { data: { session } } = await supabase.auth.getSession();
 
-  useEffect(() => {
-    if (!isLoading && !user) {
-      router.replace("/login");
-    }
-  }, [user, isLoading, router]);
+  if (userError || !user || !session?.access_token) redirect("/login");
 
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <PageLoader />
-      </div>
-    );
-  }
+  const apiBase = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
+  if (!apiBase) throw new Error("The API service URL is not configured.");
 
-  if (!user) {
-    return null;
-  }
+  const response = await fetch(`${apiBase}/api/auth/me`, {
+    headers: { Authorization: `Bearer ${session.access_token}` },
+    cache: "no-store",
+  });
+
+  if (!response.ok) redirect("/login");
+
+  const profile: { role?: string } = await response.json();
+  if (profile.role !== "admin" && profile.role !== "manager") redirect("/login");
 
   return (
     <div className="flex min-h-screen">

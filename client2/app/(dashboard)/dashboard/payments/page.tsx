@@ -24,8 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/hooks/use-auth";
-import { usePayments, useBillings, useTenants } from "@/hooks/use-data";
-import { paymentsApi, Payment, Billing, Tenant } from "@/lib/api";
+import { usePayments, useBillings } from "@/hooks/use-data";
+import { paymentsApi, Payment } from "@/lib/api";
 import { formatCurrency, formatDate, getMonthName } from "@/lib/utils";
 import { Plus, Search, CreditCard, Loader2, Eye } from "lucide-react";
 
@@ -33,7 +33,6 @@ export default function PaymentsPage() {
   const { token } = useAuth();
   const { data: payments, isLoading: isLoadingPayments, mutate } = usePayments(token);
   const { data: billings, mutate: mutateBillings } = useBillings(token);
-  const { data: tenantsRaw } = useTenants(token);
   
   const [searchQuery, setSearchQuery] = useState("");
   const [methodFilter, setMethodFilter] = useState<string>("all");
@@ -54,7 +53,6 @@ export default function PaymentsPage() {
 
   const paymentsList = payments || [];
   const billingsList = billings || [];
-  const tenants = (tenantsRaw?.filter((t): t is Tenant => typeof t !== "string") || []);
 
   // Calculate pending billings (unpaid or partially paid)
   const billingsWithPaymentStatus = billingsList.map((billing) => {

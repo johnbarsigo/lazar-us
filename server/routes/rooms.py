@@ -129,6 +129,11 @@ class RoomDetails ( Resource ) :
     # @admin_required
     def delete ( self, room_id ) :
 
+        admin = require_admin ()
+
+        if not admin:
+            return { "error" : "Admin access required." }, 403
+
         room = Room.query.get ( room_id )
 
         if not room :

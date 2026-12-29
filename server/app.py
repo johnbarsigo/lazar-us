@@ -10,13 +10,11 @@ load_dotenv(PROJECT_ROOT / ".env.development.local", override=False)
 load_dotenv(Path(__file__).resolve().parent / ".env", override=False)
 load_dotenv(PROJECT_ROOT / ".env", override=False)
 
-from flask import Flask
-from flask_sqlalchemy import SQLAlchemy
+from flask import Flask, request
 from flask_restful import Api
 from flask_cors import CORS
 from flask_migrate import Migrate
-from flask_jwt_extended import JWTManager
-from models import db, timedelta
+from models import db
 
 from routes.users import UsersList, CreateUser, UserDetails, CurrentUser
 from routes.rooms import RoomsList, RoomDetails
@@ -27,8 +25,7 @@ from routes.reports import GenerateArrearsReport, GenerateIncomeReport
 from routes.occupancies import Occupancies, OccupancyDetails, EndOccupancy
 
 
-def create_app ( ) :
-
+def create_app ( ):
     app = Flask ( __name__ )
 
     # Use the standard non-pooling URL for SQLAlchemy rather than Prisma's pgbouncer URL.
@@ -38,31 +35,55 @@ def create_app ( ) :
         or os.getenv ( "POSTGRES_PRISMA_URL" )
         or os.getenv ( "DATABASE_URL" )
     )
-    if database_url and database_url.startswith ( "postgres://" ):
+    if not database_url:
+        raise RuntimeError ( "A PostgreSQL connection URL must be configured." )
+    if database_url.startswith ( "postgres://" ):
         database_url = "postgresql://" + database_url.removeprefix ( "postgres://" )
-    app.config [ "SQLALCHEMY_DATABASE_URI" ] = database_url
-    app.config [ "SUPABASE_URL" ] = os.getenv ( "SUPABASE_URL" )
-    app.config [ "SQLALCHEMY_TRACK_MODIFICATIONS" ] = False
-    
-    app.config [ "JWT_SECRET_KEY" ] = os.getenv ( "JWT_SECRET_KEY", "e7ba32d2feaa467398beb846112494c6" )
-    # Set JWT token expiration time
-    app.config [ "JWT_ACCESS_TOKEN_EXPIRES" ] = timedelta ( hours = 1 ) 
 
-    # Initialize extensions
+    supabase_url = os.getenv ( "SUPABASE_URL" )
+    service_role_key = os.getenv ( "SUPABASE_SERVICE_ROLE_KEY" )
+    if not supabase_url or not service_role_key:
+        raise RuntimeError ( "Supabase server credentials must be configured." )
+
+    cors_origins = [
+        origin.strip()
+        for origin in os.getenv ( "CORS_ORIGINS", "" ).split ( "," )
+        if origin.strip()
+    ]
+    if not cors_origins:
+        if os.getenv ( "RENDER", "" ).lower() == "true":
+            raise RuntimeError ( "CORS_ORIGINS must contain the exact frontend origin on Render." )
+        cors_origins = [ "http://localhost:3000" ]
+
+    app.config [ "SQLALCHEMY_DATABASE_URI" ] = database_url
+    app.config [ "SUPABASE_URL" ] = supabase_url
+    app.config [ "SUPABASE_SERVICE_ROLE_KEY" ] = service_role_key
+    app.config [ "SQLALCHEMY_TRACK_MODIFICATIONS" ] = False
+    app.config [ "MAX_CONTENT_LENGTH" ] = 1024 * 1024
 
     CORS (
         app,
-        supports_credentials = True,
-        origins = [ "http://localhost:3000" ],
-        allow_headers = [ "Content-Type", "Authorization" ]
+        resources = { r"/api/*": { "origins": cors_origins } },
+        supports_credentials = False,
+        allow_headers = [ "Content-Type", "Authorization" ],
+        methods = [ "GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS" ],
+        max_age = 600
     )
     db.init_app ( app )
-    # Initiate JWT extension with Flask app
-    jwt = JWTManager ( app )
-    jwt.init_app( app )
     Migrate ( app, db )
 
+    @app.after_request
+    def add_security_headers ( response ):
+        response.headers [ "Cache-Control" ] = "no-store"
+        response.headers [ "X-Content-Type-Options" ] = "nosniff"
+        response.headers [ "Referrer-Policy" ] = "strict-origin-when-cross-origin"
+        response.headers [ "Permissions-Policy" ] = "camera=(), microphone=(), geolocation=()"
+        if request.is_secure or request.headers.get ( "X-Forwarded-Proto", "" ).split ( ",", 1 )[0].strip().lower() == "https":
+            response.headers [ "Strict-Transport-Security" ] = "max-age=63072000"
+        return response
+
     api = Api ( app )
+
 
     # Register API resources
     # USERS
@@ -107,7 +128,11 @@ def create_app ( ) :
 app = create_app ()
 
 if __name__ == "__main__" :
-    app.run ( debug = True, port = 5555 )
+    app.run (
+        debug = os.getenv ( "FLASK_DEBUG" ) == "1",
+        host = "0.0.0.0",
+        port = int ( os.getenv ( "PORT", "5555" ) )
+    )
 
 
 # ===============TO-DO/THINKPAD===============

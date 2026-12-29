@@ -40,7 +40,7 @@ export function Sidebar() {
   const { user, logout, isAdmin } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const NavContent = () => (
+  const navContent = (
     <>
       <div className="flex h-16 items-center gap-2 px-6 border-b border-border">
         <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary">
@@ -154,13 +154,13 @@ export function Sidebar() {
         )}
       >
         <div className="flex h-full flex-col">
-          <NavContent />
+          {navContent}
         </div>
       </aside>
 
       {/* Desktop sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-sidebar lg:flex lg:flex-col">
-        <NavContent />
+        {navContent}
       </aside>
     </>
   );

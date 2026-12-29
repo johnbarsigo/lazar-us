@@ -47,7 +47,7 @@ class UsersList ( Resource ) :
             } for user in users ] )
 
         except Exception as e :
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500
 
 
 
@@ -131,7 +131,6 @@ class CreateUser ( Resource ) :
                     "message" : f"User ID: {user.id}, name {user.username} registered successfully.",
                     "user" : {
                         "id" : user.id,
-                        "auth_user_id" : user.auth_user_id,
                         "username" : user.username,
                         "email" : user.email,
                         "role" : user.role,
@@ -140,24 +139,22 @@ class CreateUser ( Resource ) :
                     }
                 }, 201
             
-            except Exception as e :
-
+            except Exception:
                 db.session.rollback ()
 
-                # If Supabase user creation fails, remove the Auth account
-
-                if auth_user_id :
+                # If Supabase user creation fails, remove the Auth account.
+                if auth_user_id:
                     try:
                         supabase.auth.admin.delete_user(auth_user_id)
-                    except Exception as delete_error:
-                        return { "error" : f"Failed to create user in Supabase Auth and failed to delete the auth user: {str(delete_error)}" }, 500
-        
-        except Exception as e :
+                    except Exception:
+                        current_app.logger.exception("Failed to clean up the invited Supabase user.")
 
-            return {
-                "error" : "Failed to register user",
-                "details" : str (e)
-            }, 500
+                current_app.logger.exception("User creation failed.")
+                return { "error" : "The requested operation failed." }, 500
+
+        except Exception:
+            current_app.logger.exception("User registration request failed.")
+            return { "error" : "The requested operation failed." }, 500
 
 # UserLogin no longer needed since Supabase handles authentication and login.
 
@@ -196,7 +193,7 @@ class UserDetails ( Resource ) :
             }
         
         except Exception as e :
-            return { "error" : f"Failed to fetch user : { str (e) }" }, 500
+            return { "error" : "The requested operation failed." }, 500
     
 
     # Update user details (username, email, password).
@@ -289,7 +286,7 @@ class UserDetails ( Resource ) :
         
         except Exception as e :
             db.session.rollback ()
-            return { "error" : str (e) }, 500
+            return { "error" : "The requested operation failed." }, 500
     
 
     # Delete user account.
@@ -328,9 +325,8 @@ class UserDetails ( Resource ) :
 
             db.session.rollback ()
 
-            return {
-                "error" : str (e)
-            }, 500
+            return { "error" : "The requested operation failed." }, 500
+
         
 
 
@@ -349,7 +345,6 @@ class CurrentUser(Resource):
 
         return {
             "id": user.id,
-            "auth_user_id": user.auth_user_id,
             "username": user.username,
             "email": user.email,
             "role": user.role
