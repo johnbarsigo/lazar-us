@@ -8,16 +8,12 @@ import { createClient } from "@/lib/supabase/client";
 
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
-import { authApi } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Building2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
-import error from "next/dist/api/error";
-import { profile } from "console";
-import { AuthError } from "@supabase/supabase-js";
 
 export default function LoginPage() {
 
@@ -43,19 +39,17 @@ export default function LoginPage() {
     try {
       
       // Authenticate through Supabase
-      const { data, error } =
-      
-        await supabase.auth.signInWithPassword({
+      const { data, error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
 
-          email,
-          password
+      if (authError) {
+        if (authError.code === "invalid_credentials") {
+          throw new Error("Invalid email or password.");
+        }
 
-        });
-
-      if (AuthError) {
-                
-        throw AuthError;
-            
+        throw authError;
       }
 
       if (!data.session) {
@@ -102,6 +96,7 @@ export default function LoginPage() {
 
       }
 
+      login(profile, accessToken);
       router.push("/dashboard");
     
     } catch (err) {
@@ -203,6 +198,12 @@ export default function LoginPage() {
 
                 </div>
 
+              </div>
+
+              <div className="flex justify-end">
+                <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+                  Forgot password?
+                </Link>
               </div>
 
               <Button type="submit" className="w-full" disabled={loading}>
